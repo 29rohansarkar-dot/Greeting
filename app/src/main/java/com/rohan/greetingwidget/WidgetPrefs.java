@@ -8,24 +8,35 @@ import android.graphics.Typeface;
 
 public final class WidgetPrefs {
 
-    public static final String PREFS_NAME = "greeting_widget_prefs_v3";
+    public static final String PREFS_NAME = "greeting_widget_prefs_v5";
 
     public static final int BG_TRANSPARENT = 0;
     public static final int BG_AUTO_THEME = 1;
     public static final int BG_CUSTOM = 2;
+    public static final int BG_IMAGE = 3;
 
     public static final String KEY_BG_MODE = "bg_mode";
     public static final String KEY_BG_COLOR = "bg_color";
+    public static final String KEY_BG_BRIGHTNESS = "bg_brightness";
+    public static final String KEY_BG_BLUR = "bg_blur";
     public static final String KEY_FONT = "font";
+    public static final String KEY_CUSTOM_FONT_FILE = "custom_font_file";
 
     public static final String KEY_TEXT_1 = "text_1";
     public static final String KEY_TEXT_2 = "text_2";
     public static final String KEY_TEXT_3 = "text_3";
 
+    public static final String KEY_DATE_PREFIX = "date_prefix";
+    public static final String KEY_TIME_PREFIX = "time_prefix";
+    public static final String KEY_DT_SAME_LINE = "dt_same_line";
+
     public static final String KEY_SHOW_DATE = "show_date";
     public static final String KEY_SHOW_TIME = "show_time";
 
-    public static final String[] FONT_LABELS = new String[]{
+    public static final String DEFAULT_DATE_PREFIX = "Today is";
+    public static final String DEFAULT_TIME_PREFIX = "and currently it is";
+
+    public static final String[] BUILTIN_FONT_LABELS = new String[]{
             "Sans (Modern)",
             "Light & Clean",
             "Condensed",
@@ -37,7 +48,8 @@ public final class WidgetPrefs {
     public static final String[] BG_LABELS = new String[]{
             "Transparent",
             "Auto (Phone Theme)",
-            "Custom Color"
+            "Custom Color",
+            "Custom Image"
     };
 
     private WidgetPrefs() {}
@@ -68,7 +80,12 @@ public final class WidgetPrefs {
         }
     }
 
-    public static Typeface getPreviewTypeface(int fontIndex, boolean bold, boolean italic) {
+    public static Typeface getTypeface(Context context, int fontIndex, String customFontFile, boolean bold, boolean italic) {
+        if (customFontFile != null && !customFontFile.isEmpty()) {
+            Typeface custom = FontManager.loadCustomTypeface(context, customFontFile, bold, italic);
+            if (custom != null) return custom;
+        }
+
         int style = Typeface.NORMAL;
         if (bold && italic) style = Typeface.BOLD_ITALIC;
         else if (bold) style = Typeface.BOLD;
@@ -84,7 +101,6 @@ public final class WidgetPrefs {
         }
     }
 
-    // Per-slot helpers: slot keys are "l1", "l2", "l3", "date", "time"
     public static int getSize(SharedPreferences p, String slot, int fallback) {
         return p.getInt(slot + "_size", fallback);
     }
@@ -111,7 +127,7 @@ public final class WidgetPrefs {
             case "l2": return 22;
             case "l3": return 15;
             case "date": return 15;
-            case "time": return 22;
+            case "time": return 18;
             default: return 18;
         }
     }
@@ -134,5 +150,17 @@ public final class WidgetPrefs {
     public static String resolvePlaceholders(String text, String greeting) {
         if (text == null) return "";
         return text.replace("{greeting}", greeting);
+    }
+
+    public static String formatClockPattern(String prefix, String pattern) {
+        String p = prefix == null ? "" : prefix.trim();
+        if (p.isEmpty()) return pattern;
+        String escaped = p.replace("'", "''");
+        return "'" + escaped + " '" + pattern;
+    }
+
+    public static String joinPrefixAndValue(String prefix, String value) {
+        String p = prefix == null ? "" : prefix.trim();
+        return p.isEmpty() ? value : (p + " " + value);
     }
 }

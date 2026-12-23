@@ -3,12 +3,25 @@ package com.rohan.greetingwidget;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
+import android.text.SpannableString;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextPaint;
 import android.text.TextWatcher;
+import android.text.format.DateFormat;
+import android.text.style.AbsoluteSizeSpan;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.MetricAffectingSpan;
+import android.text.style.StyleSpan;
+import android.text.style.UnderlineSpan;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.AdapterView;
@@ -17,6 +30,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.Spinner;
@@ -24,19 +38,23 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ToggleButton;
 
+import java.io.File;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
 
     private static final int MIN_SIZE_SP = 10;
+    private static final int REQ_IMPORT_FONT = 2001;
+    private static final int REQ_IMPORT_BG_IMAGE = 2002;
 
     private static class SlotUI {
         final String slot;
         final String title;
-        final boolean hasTextInput;
-        final boolean hasVisibilityToggle;
+        final boolean isClock;
 
         EditText etText;
         CheckBox cbShow;
@@ -46,20 +64,25 @@ public class MainActivity extends Activity {
         ToggleButton tbBold, tbItalic, tbUnderline;
         int color;
 
-        SlotUI(String slot, String title, boolean hasTextInput, boolean hasVisibilityToggle) {
+        SlotUI(String slot, String title, boolean isClock) {
             this.slot = slot;
             this.title = title;
-            this.hasTextInput = hasTextInput;
-            this.hasVisibilityToggle = hasVisibilityToggle;
+            this.isClock = isClock;
         }
     }
 
     private FrameLayout previewContainer;
-    private TextView previewLine1, previewLine2, previewLine3, previewDate, previewTime;
+    private ImageView previewBgImage;
+    private TextView previewLine1, previewLine2, previewLine3, previewDate, previewTime, previewDtInline;
     private Spinner spBgMode, spFont;
-    private Button btnBgColor;
+    private Button btnBgColor, btnDeleteFont, btnRemoveBgImage;
+    private LinearLayout bgImageControls;
+    private SeekBar sbBgBrightness, sbBgBlur;
+    private TextView lblBgBrightness, lblBgBlur;
+    private CheckBox cbDtSameLine;
     private int customBgColor;
 
+    private final List<String> customFontFiles = new ArrayList<>();
     private SlotUI[] slots;
 
     @Override
@@ -68,25 +91,35 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         previewContainer = findViewById(R.id.preview_container);
+        previewBgImage = findViewById(R.id.preview_bg_image);
         previewLine1 = findViewById(R.id.preview_line1);
         previewLine2 = findViewById(R.id.preview_line2);
         previewLine3 = findViewById(R.id.preview_line3);
         previewDate = findViewById(R.id.preview_date);
         previewTime = findViewById(R.id.preview_time);
+        previewDtInline = findViewById(R.id.preview_dt_inline);
 
         spBgMode = findViewById(R.id.sp_bg_mode);
         btnBgColor = findViewById(R.id.btn_bg_color);
+        bgImageControls = findViewById(R.id.bg_image_controls);
+        btnRemoveBgImage = findViewById(R.id.btn_remove_bg_image);
+        sbBgBrightness = findViewById(R.id.sb_bg_brightness);
+        sbBgBlur = findViewById(R.id.sb_bg_blur);
+        lblBgBrightness = findViewById(R.id.lbl_bg_brightness);
+        lblBgBlur = findViewById(R.id.lbl_bg_blur);
+
         spFont = findViewById(R.id.sp_font);
+        btnDeleteFont = findViewById(R.id.btn_delete_font);
+        cbDtSameLine = findViewById(R.id.cb_dt_same_line);
 
         spBgMode.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, WidgetPrefs.BG_LABELS));
-        spFont.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, WidgetPrefs.FONT_LABELS));
 
         slots = new SlotUI[]{
-                new SlotUI("l1", "Line 1", true, false),
-                new SlotUI("l2", "Line 2", true, false),
-                new SlotUI("l3", "Line 3 (optional)", true, false),
-                new SlotUI("date", "Date", false, true),
-                new SlotUI("time", "Time", false, true)
+                new SlotUI("l1", "Line 1", false),
+                new SlotUI("l2", "Line 2", false),
+                new SlotUI("l3", "Line 3 (optional)", false),
+                new SlotUI("date", "Date & Prefix", true),
+                new SlotUI("time", "Time & Prefix", true)
         };
 
         LinearLayout container = findViewById(R.id.sections_container);
@@ -94,21 +127,58 @@ public class MainActivity extends Activity {
             container.addView(buildSlotCard(ui));
         }
 
+        rebuildFontSpinner();
         loadPrefs();
 
         spBgMode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 btnBgColor.setVisibility(position == WidgetPrefs.BG_CUSTOM ? View.VISIBLE : View.GONE);
+                bgImageControls.setVisibility(position == WidgetPrefs.BG_IMAGE ? View.VISIBLE : View.GONE);
+                btnRemoveBgImage.setVisibility(
+                        position == WidgetPrefs.BG_IMAGE && ImageBgProcessor.hasImage(MainActivity.this)
+                                ? View.VISIBLE : View.GONE
+                );
                 updatePreview();
             }
             @Override public void onNothingSelected(AdapterView<?> parent) {}
         });
 
+        SeekBar.OnSeekBarChangeListener imgSliderListener = new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                lblBgBrightness.setText("Brightness: " + sbBgBrightness.getProgress() + "%");
+                lblBgBlur.setText("Blur: " + sbBgBlur.getProgress());
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                updatePreviewBg();
+            }
+        };
+        sbBgBrightness.setOnSeekBarChangeListener(imgSliderListener);
+        sbBgBlur.setOnSeekBarChangeListener(imgSliderListener);
+
+        findViewById(R.id.btn_pick_bg_image).setOnClickListener(v -> openBgImagePicker());
+        btnRemoveBgImage.setOnClickListener(v -> {
+            ImageBgProcessor.removeImage(this);
+            btnRemoveBgImage.setVisibility(View.GONE);
+            updatePreviewBg();
+            savePrefs();
+            refreshWidgets();
+            Toast.makeText(this, "Background image removed", Toast.LENGTH_SHORT).show();
+        });
+
         spFont.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) { updatePreview(); }
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                btnDeleteFont.setVisibility(isCustomFontSelected() ? View.VISIBLE : View.GONE);
+                updatePreview();
+            }
             @Override public void onNothingSelected(AdapterView<?> parent) {}
         });
+
+        cbDtSameLine.setOnCheckedChangeListener((b, checked) -> updatePreview());
 
         btnBgColor.setOnClickListener(v -> ColorPickerDialog.show(
                 this,
@@ -117,9 +187,23 @@ public class MainActivity extends Activity {
                 color -> {
                     customBgColor = color;
                     styleColorButton(btnBgColor, "Background Color", color);
-                    updatePreview();
+                    updatePreviewBg();
                 }
         ));
+
+        findViewById(R.id.btn_import_font).setOnClickListener(v -> openFontPicker());
+
+        btnDeleteFont.setOnClickListener(v -> {
+            String selected = getSelectedCustomFontFile();
+            if (!selected.isEmpty() && FontManager.deleteFont(this, selected)) {
+                Toast.makeText(this, "Removed font: " + selected, Toast.LENGTH_SHORT).show();
+                rebuildFontSpinner();
+                spFont.setSelection(0);
+                savePrefs();
+                refreshWidgets();
+                updatePreview();
+            }
+        });
 
         findViewById(R.id.btn_save).setOnClickListener(v -> {
             savePrefs();
@@ -137,6 +221,83 @@ public class MainActivity extends Activity {
         updatePreview();
     }
 
+    private void openBgImagePicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("image/*");
+        startActivityForResult(intent, REQ_IMPORT_BG_IMAGE);
+    }
+
+    private void openFontPicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                "font/ttf",
+                "font/otf",
+                "application/x-font-ttf",
+                "application/x-font-opentype",
+                "application/octet-stream"
+        });
+        startActivityForResult(intent, REQ_IMPORT_FONT);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+
+        if (requestCode == REQ_IMPORT_FONT) {
+            try {
+                File imported = FontManager.importFont(this, uri);
+                rebuildFontSpinner();
+                int idx = customFontFiles.indexOf(imported.getName());
+                if (idx >= 0) {
+                    spFont.setSelection(WidgetPrefs.BUILTIN_FONT_LABELS.length + idx);
+                }
+                Toast.makeText(this, "Installed font: " + imported.getName(), Toast.LENGTH_SHORT).show();
+                updatePreview();
+            } catch (Exception e) {
+                Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        } else if (requestCode == REQ_IMPORT_BG_IMAGE) {
+            try {
+                ImageBgProcessor.importImage(this, uri);
+                spBgMode.setSelection(WidgetPrefs.BG_IMAGE);
+                btnRemoveBgImage.setVisibility(View.VISIBLE);
+                updatePreviewBg();
+                Toast.makeText(this, "Background image added! Adjust brightness/blur below.", Toast.LENGTH_SHORT).show();
+            } catch (Exception e) {
+                Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private void rebuildFontSpinner() {
+        List<String> labels = new ArrayList<>();
+        for (String b : WidgetPrefs.BUILTIN_FONT_LABELS) labels.add(b);
+        customFontFiles.clear();
+        for (File f : FontManager.listCustomFonts(this)) {
+            customFontFiles.add(f.getName());
+            labels.add("Custom: " + f.getName());
+        }
+        spFont.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels));
+    }
+
+    private boolean isCustomFontSelected() {
+        return spFont.getSelectedItemPosition() >= WidgetPrefs.BUILTIN_FONT_LABELS.length;
+    }
+
+    private String getSelectedCustomFontFile() {
+        int pos = spFont.getSelectedItemPosition();
+        int customIdx = pos - WidgetPrefs.BUILTIN_FONT_LABELS.length;
+        if (customIdx >= 0 && customIdx < customFontFiles.size()) {
+            return customFontFiles.get(customIdx);
+        }
+        return "";
+    }
+
     private View buildSlotCard(SlotUI ui) {
         LinearLayout card = new LinearLayout(this);
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
@@ -149,19 +310,18 @@ public class MainActivity extends Activity {
         card.setBackgroundColor(getColor(R.color.card_bg));
         card.setPadding(dp(14), dp(14), dp(14), dp(14));
 
-        // Header row
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         TextView titleTv = new TextView(this);
         titleTv.setText(ui.title);
         titleTv.setTextColor(getColor(R.color.text_primary));
         titleTv.setTextSize(15);
-        titleTv.setTypeface(null, android.graphics.Typeface.BOLD);
+        titleTv.setTypeface(null, Typeface.BOLD);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         titleTv.setLayoutParams(titleLp);
         header.addView(titleTv);
 
-        if (ui.hasVisibilityToggle) {
+        if (ui.isClock) {
             ui.cbShow = new CheckBox(this);
             ui.cbShow.setText("Show");
             ui.cbShow.setTextColor(getColor(R.color.text_primary));
@@ -170,29 +330,31 @@ public class MainActivity extends Activity {
         }
         card.addView(header);
 
-        // Editable text input
-        if (ui.hasTextInput) {
-            ui.etText = new EditText(this);
-            LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-            );
-            etLp.topMargin = dp(6);
-            ui.etText.setLayoutParams(etLp);
-            ui.etText.setBackgroundColor(getColor(R.color.input_bg));
-            ui.etText.setTextColor(getColor(R.color.text_primary));
-            ui.etText.setHintTextColor(getColor(R.color.text_secondary));
-            ui.etText.setPadding(dp(10), dp(10), dp(10), dp(10));
+        ui.etText = new EditText(this);
+        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        etLp.topMargin = dp(6);
+        ui.etText.setLayoutParams(etLp);
+        ui.etText.setBackgroundColor(getColor(R.color.input_bg));
+        ui.etText.setTextColor(getColor(R.color.text_primary));
+        ui.etText.setHintTextColor(getColor(R.color.text_secondary));
+        ui.etText.setPadding(dp(10), dp(10), dp(10), dp(10));
+        if ("date".equals(ui.slot)) {
+            ui.etText.setHint("Prefix before date (e.g. Today is — or leave blank)");
+        } else if ("time".equals(ui.slot)) {
+            ui.etText.setHint("Prefix before time (e.g. and currently it is — or leave blank)");
+        } else {
             ui.etText.setHint("Type any text (or {greeting})");
-            ui.etText.addTextChangedListener(new TextWatcher() {
-                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-                @Override public void afterTextChanged(Editable s) { updatePreview(); }
-            });
-            card.addView(ui.etText);
         }
+        ui.etText.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) { updatePreview(); }
+        });
+        card.addView(ui.etText);
 
-        // Size label + SeekBar
         ui.lblSize = new TextView(this);
         LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -205,7 +367,7 @@ public class MainActivity extends Activity {
         card.addView(ui.lblSize);
 
         ui.sbSize = new SeekBar(this);
-        ui.sbSize.setMax(38); // 10..48 sp
+        ui.sbSize.setMax(38);
         ui.sbSize.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { updatePreview(); }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
@@ -213,7 +375,6 @@ public class MainActivity extends Activity {
         });
         card.addView(ui.sbSize);
 
-        // Color Picker Button
         ui.btnColor = new Button(this);
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -234,7 +395,6 @@ public class MainActivity extends Activity {
         ));
         card.addView(ui.btnColor);
 
-        // Style row: Bold / Italic / Underline / Normal
         LinearLayout styleRow = new LinearLayout(this);
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -262,11 +422,7 @@ public class MainActivity extends Activity {
         });
 
         styleRow.addView(ui.tbBold);
-        if (ui.hasTextInput) {
-            styleRow.addView(ui.tbItalic);
-        } else {
-            ui.tbItalic.setChecked(false);
-        }
+        styleRow.addView(ui.tbItalic);
         styleRow.addView(ui.tbUnderline);
         styleRow.addView(btnNormal);
 
@@ -303,18 +459,41 @@ public class MainActivity extends Activity {
         SharedPreferences p = WidgetPrefs.get(this);
         int bgMode = p.getInt(WidgetPrefs.KEY_BG_MODE, WidgetPrefs.BG_TRANSPARENT);
         customBgColor = p.getInt(WidgetPrefs.KEY_BG_COLOR, Color.parseColor("#CC1E242E"));
+        sbBgBrightness.setProgress(p.getInt(WidgetPrefs.KEY_BG_BRIGHTNESS, 100));
+        sbBgBlur.setProgress(p.getInt(WidgetPrefs.KEY_BG_BLUR, 0));
+        lblBgBrightness.setText("Brightness: " + sbBgBrightness.getProgress() + "%");
+        lblBgBlur.setText("Blur: " + sbBgBlur.getProgress());
+
         spBgMode.setSelection(bgMode);
         styleColorButton(btnBgColor, "Background Color", customBgColor);
         btnBgColor.setVisibility(bgMode == WidgetPrefs.BG_CUSTOM ? View.VISIBLE : View.GONE);
+        bgImageControls.setVisibility(bgMode == WidgetPrefs.BG_IMAGE ? View.VISIBLE : View.GONE);
+        btnRemoveBgImage.setVisibility(
+                bgMode == WidgetPrefs.BG_IMAGE && ImageBgProcessor.hasImage(this) ? View.VISIBLE : View.GONE
+        );
 
-        spFont.setSelection(p.getInt(WidgetPrefs.KEY_FONT, 0));
+        String savedCustom = p.getString(WidgetPrefs.KEY_CUSTOM_FONT_FILE, "");
+        int customIdx = customFontFiles.indexOf(savedCustom);
+        if (customIdx >= 0) {
+            spFont.setSelection(WidgetPrefs.BUILTIN_FONT_LABELS.length + customIdx);
+        } else {
+            spFont.setSelection(Math.min(WidgetPrefs.BUILTIN_FONT_LABELS.length - 1, p.getInt(WidgetPrefs.KEY_FONT, 0)));
+        }
+
+        cbDtSameLine.setChecked(p.getBoolean(WidgetPrefs.KEY_DT_SAME_LINE, false));
 
         for (SlotUI ui : slots) {
             if ("l1".equals(ui.slot)) ui.etText.setText(p.getString(WidgetPrefs.KEY_TEXT_1, "Hello Rohan,"));
             if ("l2".equals(ui.slot)) ui.etText.setText(p.getString(WidgetPrefs.KEY_TEXT_2, "{greeting}"));
             if ("l3".equals(ui.slot)) ui.etText.setText(p.getString(WidgetPrefs.KEY_TEXT_3, ""));
-            if ("date".equals(ui.slot)) ui.cbShow.setChecked(p.getBoolean(WidgetPrefs.KEY_SHOW_DATE, true));
-            if ("time".equals(ui.slot)) ui.cbShow.setChecked(p.getBoolean(WidgetPrefs.KEY_SHOW_TIME, true));
+            if ("date".equals(ui.slot)) {
+                ui.etText.setText(p.getString(WidgetPrefs.KEY_DATE_PREFIX, WidgetPrefs.DEFAULT_DATE_PREFIX));
+                ui.cbShow.setChecked(p.getBoolean(WidgetPrefs.KEY_SHOW_DATE, true));
+            }
+            if ("time".equals(ui.slot)) {
+                ui.etText.setText(p.getString(WidgetPrefs.KEY_TIME_PREFIX, WidgetPrefs.DEFAULT_TIME_PREFIX));
+                ui.cbShow.setChecked(p.getBoolean(WidgetPrefs.KEY_SHOW_TIME, true));
+            }
 
             int size = WidgetPrefs.getSize(p, ui.slot, WidgetPrefs.defaultSizeFor(ui.slot));
             ui.sbSize.setProgress(Math.max(0, size - MIN_SIZE_SP));
@@ -329,15 +508,24 @@ public class MainActivity extends Activity {
     private void resetDefaults() {
         spBgMode.setSelection(WidgetPrefs.BG_TRANSPARENT);
         customBgColor = Color.parseColor("#CC1E242E");
+        sbBgBrightness.setProgress(100);
+        sbBgBlur.setProgress(0);
         styleColorButton(btnBgColor, "Background Color", customBgColor);
         spFont.setSelection(0);
+        cbDtSameLine.setChecked(false);
 
         for (SlotUI ui : slots) {
             if ("l1".equals(ui.slot)) ui.etText.setText("Hello Rohan,");
             if ("l2".equals(ui.slot)) ui.etText.setText("{greeting}");
             if ("l3".equals(ui.slot)) ui.etText.setText("");
-            if ("date".equals(ui.slot)) ui.cbShow.setChecked(true);
-            if ("time".equals(ui.slot)) ui.cbShow.setChecked(true);
+            if ("date".equals(ui.slot)) {
+                ui.etText.setText(WidgetPrefs.DEFAULT_DATE_PREFIX);
+                ui.cbShow.setChecked(true);
+            }
+            if ("time".equals(ui.slot)) {
+                ui.etText.setText(WidgetPrefs.DEFAULT_TIME_PREFIX);
+                ui.cbShow.setChecked(true);
+            }
 
             ui.sbSize.setProgress(WidgetPrefs.defaultSizeFor(ui.slot) - MIN_SIZE_SP);
             ui.color = WidgetPrefs.defaultColorFor(ui.slot);
@@ -353,14 +541,30 @@ public class MainActivity extends Activity {
         SharedPreferences.Editor ed = WidgetPrefs.get(this).edit();
         ed.putInt(WidgetPrefs.KEY_BG_MODE, spBgMode.getSelectedItemPosition());
         ed.putInt(WidgetPrefs.KEY_BG_COLOR, customBgColor);
-        ed.putInt(WidgetPrefs.KEY_FONT, spFont.getSelectedItemPosition());
+        ed.putInt(WidgetPrefs.KEY_BG_BRIGHTNESS, sbBgBrightness.getProgress());
+        ed.putInt(WidgetPrefs.KEY_BG_BLUR, sbBgBlur.getProgress());
+        ed.putBoolean(WidgetPrefs.KEY_DT_SAME_LINE, cbDtSameLine.isChecked());
+
+        if (isCustomFontSelected()) {
+            ed.putInt(WidgetPrefs.KEY_FONT, 0);
+            ed.putString(WidgetPrefs.KEY_CUSTOM_FONT_FILE, getSelectedCustomFontFile());
+        } else {
+            ed.putInt(WidgetPrefs.KEY_FONT, spFont.getSelectedItemPosition());
+            ed.putString(WidgetPrefs.KEY_CUSTOM_FONT_FILE, "");
+        }
 
         for (SlotUI ui : slots) {
             if ("l1".equals(ui.slot)) ed.putString(WidgetPrefs.KEY_TEXT_1, ui.etText.getText().toString());
             if ("l2".equals(ui.slot)) ed.putString(WidgetPrefs.KEY_TEXT_2, ui.etText.getText().toString());
             if ("l3".equals(ui.slot)) ed.putString(WidgetPrefs.KEY_TEXT_3, ui.etText.getText().toString());
-            if ("date".equals(ui.slot)) ed.putBoolean(WidgetPrefs.KEY_SHOW_DATE, ui.cbShow.isChecked());
-            if ("time".equals(ui.slot)) ed.putBoolean(WidgetPrefs.KEY_SHOW_TIME, ui.cbShow.isChecked());
+            if ("date".equals(ui.slot)) {
+                ed.putString(WidgetPrefs.KEY_DATE_PREFIX, ui.etText.getText().toString());
+                ed.putBoolean(WidgetPrefs.KEY_SHOW_DATE, ui.cbShow.isChecked());
+            }
+            if ("time".equals(ui.slot)) {
+                ed.putString(WidgetPrefs.KEY_TIME_PREFIX, ui.etText.getText().toString());
+                ed.putBoolean(WidgetPrefs.KEY_SHOW_TIME, ui.cbShow.isChecked());
+            }
 
             ed.putInt(ui.slot + "_size", ui.sbSize.getProgress() + MIN_SIZE_SP);
             ed.putInt(ui.slot + "_color", ui.color);
@@ -377,52 +581,113 @@ public class MainActivity extends Activity {
         sendBroadcast(intent);
     }
 
-    private void updatePreview() {
+    private void updatePreviewBg() {
         int bgMode = spBgMode.getSelectedItemPosition();
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(dp(24));
-        if (bgMode == WidgetPrefs.BG_TRANSPARENT) {
-            // Subtle wallpaper-like tint inside the app preview only so transparent text is easy to judge
-            bg.setColor(WidgetPrefs.isDarkTheme(this) ? Color.parseColor("#263238") : Color.parseColor("#607D8B"));
-        } else if (bgMode == WidgetPrefs.BG_AUTO_THEME) {
-            bg.setColor(WidgetPrefs.resolveAutoBgColor(this));
+        if (bgMode == WidgetPrefs.BG_IMAGE && ImageBgProcessor.hasImage(this)) {
+            previewContainer.setBackground(null);
+            previewBgImage.setVisibility(View.VISIBLE);
+            Bitmap processed = ImageBgProcessor.process(
+                    this, sbBgBrightness.getProgress(), sbBgBlur.getProgress(), 24
+            );
+            previewBgImage.setImageBitmap(processed);
         } else {
-            bg.setColor(customBgColor);
+            previewBgImage.setVisibility(View.GONE);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.RECTANGLE);
+            bg.setCornerRadius(dp(24));
+            if (bgMode == WidgetPrefs.BG_TRANSPARENT) {
+                bg.setColor(WidgetPrefs.isDarkTheme(this) ? Color.parseColor("#263238") : Color.parseColor("#607D8B"));
+            } else if (bgMode == WidgetPrefs.BG_AUTO_THEME) {
+                bg.setColor(WidgetPrefs.resolveAutoBgColor(this));
+            } else if (bgMode == WidgetPrefs.BG_CUSTOM) {
+                bg.setColor(customBgColor);
+            } else {
+                bg.setColor(WidgetPrefs.isDarkTheme(this) ? Color.parseColor("#263238") : Color.parseColor("#607D8B"));
+            }
+            previewContainer.setBackground(bg);
         }
-        previewContainer.setBackground(bg);
-
-        int fontIndex = spFont.getSelectedItemPosition();
-        String greeting = GreetingWidgetProvider.getGreeting();
-
-        applyPreview(slots[0], previewLine1, fontIndex, WidgetPrefs.resolvePlaceholders(slots[0].etText.getText().toString(), greeting));
-        applyPreview(slots[1], previewLine2, fontIndex, WidgetPrefs.resolvePlaceholders(slots[1].etText.getText().toString(), greeting));
-        applyPreview(slots[2], previewLine3, fontIndex, WidgetPrefs.resolvePlaceholders(slots[2].etText.getText().toString(), greeting));
-
-        String dateStr = new SimpleDateFormat("EEEE, d MMM yyyy", Locale.getDefault()).format(new Date());
-        String timeStr = new SimpleDateFormat("h:mm a", Locale.getDefault()).format(new Date());
-
-        previewDate.setVisibility(slots[3].cbShow.isChecked() ? View.VISIBLE : View.GONE);
-        applyPreview(slots[3], previewDate, fontIndex, dateStr);
-
-        previewTime.setVisibility(slots[4].cbShow.isChecked() ? View.VISIBLE : View.GONE);
-        applyPreview(slots[4], previewTime, fontIndex, timeStr);
     }
 
-    private void applyPreview(SlotUI ui, TextView tv, int fontIndex, String text) {
+    private void updatePreview() {
+        updatePreviewBg();
+
+        String customFontFile = getSelectedCustomFontFile();
+        int fontIndex = isCustomFontSelected() ? 0 : spFont.getSelectedItemPosition();
+        String greeting = GreetingWidgetProvider.getGreeting();
+
+        applyPreview(slots[0], previewLine1, fontIndex, customFontFile, WidgetPrefs.resolvePlaceholders(slots[0].etText.getText().toString(), greeting));
+        applyPreview(slots[1], previewLine2, fontIndex, customFontFile, WidgetPrefs.resolvePlaceholders(slots[1].etText.getText().toString(), greeting));
+        applyPreview(slots[2], previewLine3, fontIndex, customFontFile, WidgetPrefs.resolvePlaceholders(slots[2].etText.getText().toString(), greeting));
+
+        Date now = new Date();
+        String dateRaw = new SimpleDateFormat("EEEE, d MMM yyyy", Locale.getDefault()).format(now);
+        String timePattern = DateFormat.is24HourFormat(this) ? "HH:mm" : "h:mm a";
+        String timeRaw = new SimpleDateFormat(timePattern, Locale.getDefault()).format(now);
+
+        String dateFull = WidgetPrefs.joinPrefixAndValue(slots[3].etText.getText().toString(), dateRaw);
+        String timeFull = WidgetPrefs.joinPrefixAndValue(slots[4].etText.getText().toString(), timeRaw);
+
+        boolean showDate = slots[3].cbShow.isChecked();
+        boolean showTime = slots[4].cbShow.isChecked();
+        boolean sameLine = cbDtSameLine.isChecked();
+
+        slots[3].lblSize.setText("Font Size: " + (slots[3].sbSize.getProgress() + MIN_SIZE_SP) + " sp");
+        slots[4].lblSize.setText("Font Size: " + (slots[4].sbSize.getProgress() + MIN_SIZE_SP) + " sp");
+
+        if (sameLine && showDate && showTime) {
+            previewDate.setVisibility(View.GONE);
+            previewTime.setVisibility(View.GONE);
+            previewDtInline.setVisibility(View.VISIBLE);
+
+            SpannableStringBuilder ssb = new SpannableStringBuilder();
+            appendInlineSpan(ssb, slots[3], dateFull, fontIndex, customFontFile);
+            ssb.append(" ");
+            appendInlineSpan(ssb, slots[4], timeFull, fontIndex, customFontFile);
+            previewDtInline.setText(ssb);
+        } else {
+            previewDtInline.setVisibility(View.GONE);
+            previewDate.setVisibility(showDate ? View.VISIBLE : View.GONE);
+            applyPreview(slots[3], previewDate, fontIndex, customFontFile, dateFull);
+            previewTime.setVisibility(showTime ? View.VISIBLE : View.GONE);
+            applyPreview(slots[4], previewTime, fontIndex, customFontFile, timeFull);
+        }
+    }
+
+    private void appendInlineSpan(SpannableStringBuilder ssb, SlotUI ui, String text, int fontIndex, String customFontFile) {
+        SpannableString span = new SpannableString(text);
+        int sizePx = Math.round(TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP, ui.sbSize.getProgress() + MIN_SIZE_SP, getResources().getDisplayMetrics()));
+        span.setSpan(new AbsoluteSizeSpan(sizePx, false), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.setSpan(new ForegroundColorSpan(ui.color), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        Typeface tf = WidgetPrefs.getTypeface(this, fontIndex, customFontFile, ui.tbBold.isChecked(), ui.tbItalic.isChecked());
+        span.setSpan(new MetricAffectingSpan() {
+            @Override public void updateMeasureState(TextPaint p) { p.setTypeface(tf); }
+            @Override public void updateDrawState(TextPaint p) { p.setTypeface(tf); }
+        }, 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (ui.tbBold.isChecked() && ui.tbItalic.isChecked()) {
+            span.setSpan(new StyleSpan(Typeface.BOLD_ITALIC), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        } else if (ui.tbBold.isChecked()) {
+            span.setSpan(new StyleSpan(Typeface.BOLD), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        } else if (ui.tbItalic.isChecked()) {
+            span.setSpan(new StyleSpan(Typeface.ITALIC), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (ui.tbUnderline.isChecked()) {
+            span.setSpan(new UnderlineSpan(), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        ssb.append(span);
+    }
+
+    private void applyPreview(SlotUI ui, TextView tv, int fontIndex, String customFontFile, String text) {
         int size = ui.sbSize.getProgress() + MIN_SIZE_SP;
         ui.lblSize.setText("Font Size: " + size + " sp");
 
-        if (ui.hasTextInput) {
+        if (!ui.isClock) {
             tv.setVisibility(text.trim().isEmpty() ? View.GONE : View.VISIBLE);
-            tv.setText(text);
-        } else {
-            tv.setText(text);
         }
-
+        tv.setText(text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
         tv.setTextColor(ui.color);
-        tv.setTypeface(WidgetPrefs.getPreviewTypeface(fontIndex, ui.tbBold.isChecked(), ui.tbItalic.isChecked()));
+        tv.setTypeface(WidgetPrefs.getTypeface(this, fontIndex, customFontFile, ui.tbBold.isChecked(), ui.tbItalic.isChecked()));
 
         int flags = tv.getPaintFlags();
         if (ui.tbUnderline.isChecked()) flags |= Paint.UNDERLINE_TEXT_FLAG;
