@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Rohan Greeting Widget</string>
-    <string name="widget_description">Transparent left-aligned greeting and weather widget</string>
+    <string name="widget_description">Customizable transparent left-aligned greeting and clock widget</string>
 </resources>
