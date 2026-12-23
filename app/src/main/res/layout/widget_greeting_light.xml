@@ -10,11 +10,25 @@
         android:id="@+id/widget_bg"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="fitXY"
+        android:scaleType="centerCrop"
         android:src="@drawable/widget_bg_rounded"
         android:visibility="gone" />
 
+    <!-- Bitmap overlay used when a custom .ttf / .otf font is active -->
+    <ImageView
+        android:id="@+id/iv_custom_canvas"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitStart"
+        android:paddingStart="18dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="14dp"
+        android:visibility="gone" />
+
+    <!-- Native text views used when a built-in font is active -->
     <LinearLayout
+        android:id="@+id/native_text_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:gravity="start|center_vertical"
@@ -72,7 +86,9 @@
             android:shadowDy="1"
             android:shadowRadius="3" />
 
+        <!-- Separate lines layout for Date & Time -->
         <LinearLayout
+            android:id="@+id/dt_stacked"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
@@ -80,12 +96,12 @@
             android:orientation="vertical">
 
             <TextClock
-                android:id="@+id/tv_date"
+                android:id="@+id/tv_date_s"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-light"
-                android:format12Hour="EEEE, d MMM yyyy"
-                android:format24Hour="EEEE, d MMM yyyy"
+                android:format12Hour="'Today is 'EEEE, d MMM yyyy"
+                android:format24Hour="'Today is 'EEEE, d MMM yyyy"
                 android:gravity="start"
                 android:textAlignment="viewStart"
                 android:textColor="#E6FFFFFF"
@@ -96,22 +112,65 @@
                 android:shadowRadius="3" />
 
             <TextClock
-                android:id="@+id/tv_time"
+                android:id="@+id/tv_time_s"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:fontFamily="sans-serif-light"
-                android:format12Hour="h:mm a"
-                android:format24Hour="HH:mm"
+                android:format12Hour="'and currently it is 'h:mm a"
+                android:format24Hour="'and currently it is 'HH:mm"
                 android:gravity="start"
                 android:textAlignment="viewStart"
                 android:textColor="#FFFFFF"
-                android:textSize="22sp"
+                android:textSize="18sp"
+                android:shadowColor="#66000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="3" />
+        </LinearLayout>
+
+        <!-- Inline (same line) layout for Date & Time -->
+        <LinearLayout
+            android:id="@+id/dt_inline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="start|bottom"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextClock
+                android:id="@+id/tv_date_i"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-light"
+                android:format12Hour="'Today is 'EEEE, d MMM yyyy"
+                android:format24Hour="'Today is 'EEEE, d MMM yyyy"
+                android:gravity="start"
+                android:textAlignment="viewStart"
+                android:textColor="#E6FFFFFF"
+                android:textSize="15sp"
                 android:shadowColor="#66000000"
                 android:shadowDx="0"
                 android:shadowDy="1"
                 android:shadowRadius="3" />
 
+            <TextClock
+                android:id="@+id/tv_time_i"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:fontFamily="sans-serif-light"
+                android:format12Hour="'and currently it is 'h:mm a"
+                android:format24Hour="'and currently it is 'HH:mm"
+                android:gravity="start"
+                android:textAlignment="viewStart"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:shadowColor="#66000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="3" />
         </LinearLayout>
 
     </LinearLayout>
