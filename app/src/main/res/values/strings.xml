@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Greeting Widget</string>
-    <string name="widget_description">Fully customizable left-aligned greeting, date, and clock widget</string>
+    <string name="widget_description">Customizable greeting, date, and clock widget with custom TTF font support</string>
 </resources>
