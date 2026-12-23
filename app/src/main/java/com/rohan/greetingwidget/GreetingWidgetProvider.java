@@ -93,7 +93,6 @@ public class GreetingWidgetProvider extends AppWidgetProvider {
         for (int widgetId : appWidgetIds) {
             RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
 
-            // Background with smooth 24dp rounded corners
             if (bgMode == WidgetPrefs.BG_IMAGE && bgImageBitmap != null) {
                 views.setViewVisibility(R.id.widget_bg, View.VISIBLE);
                 views.setInt(R.id.widget_bg, "setColorFilter", 0);
@@ -120,24 +119,32 @@ public class GreetingWidgetProvider extends AppWidgetProvider {
                 applyTextLine(views, R.id.tv_line2, text2, prefs, "l2");
                 applyTextLine(views, R.id.tv_line3, text3, prefs, "l3");
 
-                String dateFmt = WidgetPrefs.formatClockPattern(datePrefix, "EEEE, d MMM yyyy");
-                String timeFmt12 = WidgetPrefs.formatClockPattern(timePrefix, "h:mm a");
-                String timeFmt24 = WidgetPrefs.formatClockPattern(timePrefix, "HH:mm");
-
                 if (sameLine) {
                     views.setViewVisibility(R.id.dt_stacked, View.GONE);
                     views.setViewVisibility(R.id.dt_inline, (showDate || showTime) ? View.VISIBLE : View.GONE);
+
+                    applyTextLine(views, R.id.tv_dp_i, showDate ? datePrefix : "", prefs, "dp");
                     views.setViewVisibility(R.id.tv_date_i, showDate ? View.VISIBLE : View.GONE);
+                    if (showDate) applyClockStyle(views, R.id.tv_date_i, prefs, "date");
+
+                    applyTextLine(views, R.id.tv_tp_i, showTime ? timePrefix : "", prefs, "tp");
                     views.setViewVisibility(R.id.tv_time_i, showTime ? View.VISIBLE : View.GONE);
-                    if (showDate) applyClockStyle(views, R.id.tv_date_i, prefs, "date", dateFmt, dateFmt);
-                    if (showTime) applyClockStyle(views, R.id.tv_time_i, prefs, "time", timeFmt12, timeFmt24);
+                    if (showTime) applyClockStyle(views, R.id.tv_time_i, prefs, "time");
                 } else {
                     views.setViewVisibility(R.id.dt_inline, View.GONE);
                     views.setViewVisibility(R.id.dt_stacked, (showDate || showTime) ? View.VISIBLE : View.GONE);
-                    views.setViewVisibility(R.id.tv_date_s, showDate ? View.VISIBLE : View.GONE);
-                    views.setViewVisibility(R.id.tv_time_s, showTime ? View.VISIBLE : View.GONE);
-                    if (showDate) applyClockStyle(views, R.id.tv_date_s, prefs, "date", dateFmt, dateFmt);
-                    if (showTime) applyClockStyle(views, R.id.tv_time_s, prefs, "time", timeFmt12, timeFmt24);
+
+                    views.setViewVisibility(R.id.row_date_s, showDate ? View.VISIBLE : View.GONE);
+                    if (showDate) {
+                        applyTextLine(views, R.id.tv_dp_s, datePrefix, prefs, "dp");
+                        applyClockStyle(views, R.id.tv_date_s, prefs, "date");
+                    }
+
+                    views.setViewVisibility(R.id.row_time_s, showTime ? View.VISIBLE : View.GONE);
+                    if (showTime) {
+                        applyTextLine(views, R.id.tv_tp_s, timePrefix, prefs, "tp");
+                        applyClockStyle(views, R.id.tv_time_s, prefs, "time");
+                    }
                 }
             }
 
@@ -185,10 +192,7 @@ public class GreetingWidgetProvider extends AppWidgetProvider {
                 WidgetPrefs.getColor(prefs, slot, WidgetPrefs.defaultColorFor(slot)));
     }
 
-    private void applyClockStyle(RemoteViews views, int viewId, SharedPreferences prefs, String slot, String fmt12, String fmt24) {
-        views.setCharSequence(viewId, "setFormat12Hour", fmt12);
-        views.setCharSequence(viewId, "setFormat24Hour", fmt24);
-
+    private void applyClockStyle(RemoteViews views, int viewId, SharedPreferences prefs, String slot) {
         boolean bold = WidgetPrefs.isBold(prefs, slot, WidgetPrefs.defaultBoldFor(slot));
         boolean underline = WidgetPrefs.isUnderline(prefs, slot, false);
 

@@ -15,6 +15,7 @@ import android.text.TextPaint;
 import android.text.format.DateFormat;
 import android.text.style.AbsoluteSizeSpan;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.MetricAffectingSpan;
 import android.text.style.StyleSpan;
 import android.text.style.UnderlineSpan;
 import android.util.DisplayMetrics;
@@ -27,8 +28,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Renders the widget text lines onto a crisp transparent Bitmap so custom
- * imported .ttf / .otf fonts work on every Android phone and launcher.
+ * Renders every line and prefix/date/time segment with its own independent
+ * size, color, bold, italic, underline, and custom .ttf/.otf font onto a
+ * crisp transparent Bitmap for universal Android launcher support.
  */
 public final class CustomFontRenderer {
 
@@ -45,50 +47,62 @@ public final class CustomFontRenderer {
         String text2 = WidgetPrefs.resolvePlaceholders(prefs.getString(WidgetPrefs.KEY_TEXT_2, "{greeting}"), greeting);
         String text3 = WidgetPrefs.resolvePlaceholders(prefs.getString(WidgetPrefs.KEY_TEXT_3, ""), greeting);
 
-        addTextSlot(context, dm, prefs, customFontFile, "l1", text1, 0, maxWidth, layouts, topMargins);
-        addTextSlot(context, dm, prefs, customFontFile, "l2", text2, dp(dm, 2), maxWidth, layouts, topMargins);
-        addTextSlot(context, dm, prefs, customFontFile, "l3", text3, dp(dm, 4), maxWidth, layouts, topMargins);
+        addSingleLine(context, dm, prefs, customFontFile, "l1", text1, 0, maxWidth, layouts, topMargins);
+        addSingleLine(context, dm, prefs, customFontFile, "l2", text2, dp(dm, 2), maxWidth, layouts, topMargins);
+        addSingleLine(context, dm, prefs, customFontFile, "l3", text3, dp(dm, 4), maxWidth, layouts, topMargins);
 
         boolean showDate = prefs.getBoolean(WidgetPrefs.KEY_SHOW_DATE, true);
         boolean showTime = prefs.getBoolean(WidgetPrefs.KEY_SHOW_TIME, true);
         boolean sameLine = prefs.getBoolean(WidgetPrefs.KEY_DT_SAME_LINE, false);
 
-        String datePrefix = prefs.getString(WidgetPrefs.KEY_DATE_PREFIX, WidgetPrefs.DEFAULT_DATE_PREFIX);
-        String timePrefix = prefs.getString(WidgetPrefs.KEY_TIME_PREFIX, WidgetPrefs.DEFAULT_TIME_PREFIX);
+        String dpText = trimSafe(prefs.getString(WidgetPrefs.KEY_DATE_PREFIX, WidgetPrefs.DEFAULT_DATE_PREFIX));
+        String tpText = trimSafe(prefs.getString(WidgetPrefs.KEY_TIME_PREFIX, WidgetPrefs.DEFAULT_TIME_PREFIX));
 
         Date now = new Date();
         String dateRaw = new SimpleDateFormat("EEEE, d MMM yyyy", Locale.getDefault()).format(now);
         String timePattern = DateFormat.is24HourFormat(context) ? "HH:mm" : "h:mm a";
         String timeRaw = new SimpleDateFormat(timePattern, Locale.getDefault()).format(now);
 
-        String dateFull = WidgetPrefs.joinPrefixAndValue(datePrefix, dateRaw);
-        String timeFull = WidgetPrefs.joinPrefixAndValue(timePrefix, timeRaw);
-
-        if (sameLine && showDate && showTime) {
+        if (sameLine && (showDate || showTime)) {
             SpannableStringBuilder ssb = new SpannableStringBuilder();
-            appendStyledSpan(ssb, context, dm, prefs, customFontFile, "date", dateFull);
-            ssb.append(" ");
-            appendStyledSpan(ssb, context, dm, prefs, customFontFile, "time", timeFull);
-
-            TextPaint paint = makeBasePaint(dm);
-            StaticLayout sl = StaticLayout.Builder.obtain(ssb, 0, ssb.length(), paint, maxWidth)
-                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                    .setIncludePad(true)
-                    .build();
-            layouts.add(sl);
-            topMargins.add(dp(dm, 6));
-        } else {
             if (showDate) {
-                addTextSlot(context, dm, prefs, customFontFile, "date", dateFull, dp(dm, 6), maxWidth, layouts, topMargins);
+                if (!dpText.isEmpty()) {
+                    appendStyledSpan(ssb, context, dm, prefs, customFontFile, "dp", dpText);
+                    ssb.append(" ");
+                }
+                appendStyledSpan(ssb, context, dm, prefs, customFontFile, "date", dateRaw);
             }
             if (showTime) {
-                addTextSlot(context, dm, prefs, customFontFile, "time", timeFull, dp(dm, 2), maxWidth, layouts, topMargins);
+                if (ssb.length() > 0) ssb.append(" ");
+                if (!tpText.isEmpty()) {
+                    appendStyledSpan(ssb, context, dm, prefs, customFontFile, "tp", tpText);
+                    ssb.append(" ");
+                }
+                appendStyledSpan(ssb, context, dm, prefs, customFontFile, "time", timeRaw);
+            }
+            addSpannableLine(dm, ssb, dp(dm, 6), maxWidth, layouts, topMargins);
+        } else {
+            if (showDate) {
+                SpannableStringBuilder dsb = new SpannableStringBuilder();
+                if (!dpText.isEmpty()) {
+                    appendStyledSpan(dsb, context, dm, prefs, customFontFile, "dp", dpText);
+                    dsb.append(" ");
+                }
+                appendStyledSpan(dsb, context, dm, prefs, customFontFile, "date", dateRaw);
+                addSpannableLine(dm, dsb, dp(dm, 6), maxWidth, layouts, topMargins);
+            }
+            if (showTime) {
+                SpannableStringBuilder tsb = new SpannableStringBuilder();
+                if (!tpText.isEmpty()) {
+                    appendStyledSpan(tsb, context, dm, prefs, customFontFile, "tp", tpText);
+                    tsb.append(" ");
+                }
+                appendStyledSpan(tsb, context, dm, prefs, customFontFile, "time", timeRaw);
+                addSpannableLine(dm, tsb, dp(dm, 2), maxWidth, layouts, topMargins);
             }
         }
 
-        if (layouts.isEmpty()) {
-            return null;
-        }
+        if (layouts.isEmpty()) return null;
 
         int totalW = 0;
         int totalH = dp(dm, 4);
@@ -118,26 +132,22 @@ public final class CustomFontRenderer {
         return bmp;
     }
 
-    private static void addTextSlot(
+    private static void addSingleLine(
             Context context, DisplayMetrics dm, SharedPreferences prefs, String customFontFile,
             String slot, String text, int topMargin, int maxWidth,
             List<StaticLayout> layouts, List<Integer> topMargins) {
         if (text == null || text.trim().isEmpty()) return;
+        SpannableStringBuilder ssb = new SpannableStringBuilder();
+        appendStyledSpan(ssb, context, dm, prefs, customFontFile, slot, text);
+        addSpannableLine(dm, ssb, topMargin, maxWidth, layouts, topMargins);
+    }
 
+    private static void addSpannableLine(
+            DisplayMetrics dm, SpannableStringBuilder ssb, int topMargin, int maxWidth,
+            List<StaticLayout> layouts, List<Integer> topMargins) {
+        if (ssb.length() == 0) return;
         TextPaint paint = makeBasePaint(dm);
-        int sizeSp = WidgetPrefs.getSize(prefs, slot, WidgetPrefs.defaultSizeFor(slot));
-        paint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp, dm));
-        paint.setColor(WidgetPrefs.getColor(prefs, slot, WidgetPrefs.defaultColorFor(slot)));
-
-        boolean bold = WidgetPrefs.isBold(prefs, slot, WidgetPrefs.defaultBoldFor(slot));
-        boolean italic = WidgetPrefs.isItalic(prefs, slot, false);
-        boolean underline = WidgetPrefs.isUnderline(prefs, slot, false);
-
-        Typeface tf = WidgetPrefs.getTypeface(context, 0, customFontFile, bold, italic);
-        paint.setTypeface(tf);
-        paint.setUnderlineText(underline);
-
-        StaticLayout sl = StaticLayout.Builder.obtain(text, 0, text.length(), paint, maxWidth)
+        StaticLayout sl = StaticLayout.Builder.obtain(ssb, 0, ssb.length(), paint, maxWidth)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                 .setIncludePad(true)
                 .build();
@@ -148,7 +158,6 @@ public final class CustomFontRenderer {
     private static void appendStyledSpan(
             SpannableStringBuilder ssb, Context context, DisplayMetrics dm,
             SharedPreferences prefs, String customFontFile, String slot, String text) {
-        int start = ssb.length();
         SpannableString span = new SpannableString(text);
 
         int sizePx = Math.round(TypedValue.applyDimension(
@@ -179,7 +188,10 @@ public final class CustomFontRenderer {
         }
 
         ssb.append(span);
-        if (start < 0) ssb.append("");
+    }
+
+    private static String trimSafe(String s) {
+        return s == null ? "" : s.trim();
     }
 
     private static TextPaint makeBasePaint(DisplayMetrics dm) {
@@ -192,7 +204,7 @@ public final class CustomFontRenderer {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, dm));
     }
 
-    private static final class CustomTypefaceSpan extends android.text.style.MetricAffectingSpan {
+    private static final class CustomTypefaceSpan extends MetricAffectingSpan {
         private final Typeface tf;
         CustomTypefaceSpan(Typeface tf) { this.tf = tf; }
         @Override public void updateMeasureState(TextPaint p) { p.setTypeface(tf); }

@@ -8,7 +8,7 @@ import android.graphics.Typeface;
 
 public final class WidgetPrefs {
 
-    public static final String PREFS_NAME = "greeting_widget_prefs_v5";
+    public static final String PREFS_NAME = "greeting_widget_prefs_v6";
 
     public static final int BG_TRANSPARENT = 0;
     public static final int BG_AUTO_THEME = 1;
@@ -121,14 +121,17 @@ public final class WidgetPrefs {
         return p.getBoolean(slot + "_underline", fallback);
     }
 
+    // Individual slots: "l1", "l2", "l3", "dp" (date prefix), "date", "tp" (time prefix), "time"
     public static int defaultSizeFor(String slot) {
         switch (slot) {
             case "l1": return 28;
             case "l2": return 22;
             case "l3": return 15;
+            case "dp": return 15;
             case "date": return 15;
+            case "tp": return 15;
             case "time": return 18;
-            default: return 18;
+            default: return 16;
         }
     }
 
@@ -137,7 +140,9 @@ public final class WidgetPrefs {
             case "l1": return Color.parseColor("#FFFFFF");
             case "l2": return Color.parseColor("#F2FFFFFF");
             case "l3": return Color.parseColor("#E6FFFFFF");
-            case "date": return Color.parseColor("#E6FFFFFF");
+            case "dp": return Color.parseColor("#CCFFFFFF");
+            case "date": return Color.parseColor("#FFFFFF");
+            case "tp": return Color.parseColor("#CCFFFFFF");
             case "time": return Color.parseColor("#FFFFFF");
             default: return Color.WHITE;
         }
@@ -150,17 +155,5 @@ public final class WidgetPrefs {
     public static String resolvePlaceholders(String text, String greeting) {
         if (text == null) return "";
         return text.replace("{greeting}", greeting);
-    }
-
-    public static String formatClockPattern(String prefix, String pattern) {
-        String p = prefix == null ? "" : prefix.trim();
-        if (p.isEmpty()) return pattern;
-        String escaped = p.replace("'", "''");
-        return "'" + escaped + " '" + pattern;
-    }
-
-    public static String joinPrefixAndValue(String prefix, String value) {
-        String p = prefix == null ? "" : prefix.trim();
-        return p.isEmpty() ? value : (p + " " + value);
     }
 }

@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     private static class SlotUI {
         final String slot;
         final String title;
+        final boolean hasTextInput;
         final boolean isClock;
 
         EditText etText;
@@ -64,9 +65,10 @@ public class MainActivity extends Activity {
         ToggleButton tbBold, tbItalic, tbUnderline;
         int color;
 
-        SlotUI(String slot, String title, boolean isClock) {
+        SlotUI(String slot, String title, boolean hasTextInput, boolean isClock) {
             this.slot = slot;
             this.title = title;
+            this.hasTextInput = hasTextInput;
             this.isClock = isClock;
         }
     }
@@ -114,12 +116,15 @@ public class MainActivity extends Activity {
 
         spBgMode.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, WidgetPrefs.BG_LABELS));
 
+        // 7 completely independent slots!
         slots = new SlotUI[]{
-                new SlotUI("l1", "Line 1", false),
-                new SlotUI("l2", "Line 2", false),
-                new SlotUI("l3", "Line 3 (optional)", false),
-                new SlotUI("date", "Date & Prefix", true),
-                new SlotUI("time", "Time & Prefix", true)
+                new SlotUI("l1", "Line 1", true, false),
+                new SlotUI("l2", "Line 2", true, false),
+                new SlotUI("l3", "Line 3 (optional)", true, false),
+                new SlotUI("dp", "Date Prefix (e.g. Today is)", true, false),
+                new SlotUI("date", "Date Value", false, true),
+                new SlotUI("tp", "Time Prefix (e.g. and currently it is)", true, false),
+                new SlotUI("time", "Time Value", false, true)
         };
 
         LinearLayout container = findViewById(R.id.sections_container);
@@ -151,8 +156,7 @@ public class MainActivity extends Activity {
                 lblBgBlur.setText("Blur: " + sbBgBlur.getProgress());
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {
                 updatePreviewBg();
             }
         };
@@ -330,30 +334,32 @@ public class MainActivity extends Activity {
         }
         card.addView(header);
 
-        ui.etText = new EditText(this);
-        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        etLp.topMargin = dp(6);
-        ui.etText.setLayoutParams(etLp);
-        ui.etText.setBackgroundColor(getColor(R.color.input_bg));
-        ui.etText.setTextColor(getColor(R.color.text_primary));
-        ui.etText.setHintTextColor(getColor(R.color.text_secondary));
-        ui.etText.setPadding(dp(10), dp(10), dp(10), dp(10));
-        if ("date".equals(ui.slot)) {
-            ui.etText.setHint("Prefix before date (e.g. Today is — or leave blank)");
-        } else if ("time".equals(ui.slot)) {
-            ui.etText.setHint("Prefix before time (e.g. and currently it is — or leave blank)");
-        } else {
-            ui.etText.setHint("Type any text (or {greeting})");
+        if (ui.hasTextInput) {
+            ui.etText = new EditText(this);
+            LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            etLp.topMargin = dp(6);
+            ui.etText.setLayoutParams(etLp);
+            ui.etText.setBackgroundColor(getColor(R.color.input_bg));
+            ui.etText.setTextColor(getColor(R.color.text_primary));
+            ui.etText.setHintTextColor(getColor(R.color.text_secondary));
+            ui.etText.setPadding(dp(10), dp(10), dp(10), dp(10));
+            if ("dp".equals(ui.slot)) {
+                ui.etText.setHint("Leave blank to hide (e.g. Today is)");
+            } else if ("tp".equals(ui.slot)) {
+                ui.etText.setHint("Leave blank to hide (e.g. and currently it is)");
+            } else {
+                ui.etText.setHint("Type any text (or {greeting})");
+            }
+            ui.etText.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                @Override public void afterTextChanged(Editable s) { updatePreview(); }
+            });
+            card.addView(ui.etText);
         }
-        ui.etText.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable s) { updatePreview(); }
-        });
-        card.addView(ui.etText);
 
         ui.lblSize = new TextView(this);
         LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
@@ -486,14 +492,10 @@ public class MainActivity extends Activity {
             if ("l1".equals(ui.slot)) ui.etText.setText(p.getString(WidgetPrefs.KEY_TEXT_1, "Hello Rohan,"));
             if ("l2".equals(ui.slot)) ui.etText.setText(p.getString(WidgetPrefs.KEY_TEXT_2, "{greeting}"));
             if ("l3".equals(ui.slot)) ui.etText.setText(p.getString(WidgetPrefs.KEY_TEXT_3, ""));
-            if ("date".equals(ui.slot)) {
-                ui.etText.setText(p.getString(WidgetPrefs.KEY_DATE_PREFIX, WidgetPrefs.DEFAULT_DATE_PREFIX));
-                ui.cbShow.setChecked(p.getBoolean(WidgetPrefs.KEY_SHOW_DATE, true));
-            }
-            if ("time".equals(ui.slot)) {
-                ui.etText.setText(p.getString(WidgetPrefs.KEY_TIME_PREFIX, WidgetPrefs.DEFAULT_TIME_PREFIX));
-                ui.cbShow.setChecked(p.getBoolean(WidgetPrefs.KEY_SHOW_TIME, true));
-            }
+            if ("dp".equals(ui.slot)) ui.etText.setText(p.getString(WidgetPrefs.KEY_DATE_PREFIX, WidgetPrefs.DEFAULT_DATE_PREFIX));
+            if ("date".equals(ui.slot)) ui.cbShow.setChecked(p.getBoolean(WidgetPrefs.KEY_SHOW_DATE, true));
+            if ("tp".equals(ui.slot)) ui.etText.setText(p.getString(WidgetPrefs.KEY_TIME_PREFIX, WidgetPrefs.DEFAULT_TIME_PREFIX));
+            if ("time".equals(ui.slot)) ui.cbShow.setChecked(p.getBoolean(WidgetPrefs.KEY_SHOW_TIME, true));
 
             int size = WidgetPrefs.getSize(p, ui.slot, WidgetPrefs.defaultSizeFor(ui.slot));
             ui.sbSize.setProgress(Math.max(0, size - MIN_SIZE_SP));
@@ -518,14 +520,10 @@ public class MainActivity extends Activity {
             if ("l1".equals(ui.slot)) ui.etText.setText("Hello Rohan,");
             if ("l2".equals(ui.slot)) ui.etText.setText("{greeting}");
             if ("l3".equals(ui.slot)) ui.etText.setText("");
-            if ("date".equals(ui.slot)) {
-                ui.etText.setText(WidgetPrefs.DEFAULT_DATE_PREFIX);
-                ui.cbShow.setChecked(true);
-            }
-            if ("time".equals(ui.slot)) {
-                ui.etText.setText(WidgetPrefs.DEFAULT_TIME_PREFIX);
-                ui.cbShow.setChecked(true);
-            }
+            if ("dp".equals(ui.slot)) ui.etText.setText(WidgetPrefs.DEFAULT_DATE_PREFIX);
+            if ("date".equals(ui.slot)) ui.cbShow.setChecked(true);
+            if ("tp".equals(ui.slot)) ui.etText.setText(WidgetPrefs.DEFAULT_TIME_PREFIX);
+            if ("time".equals(ui.slot)) ui.cbShow.setChecked(true);
 
             ui.sbSize.setProgress(WidgetPrefs.defaultSizeFor(ui.slot) - MIN_SIZE_SP);
             ui.color = WidgetPrefs.defaultColorFor(ui.slot);
@@ -557,14 +555,10 @@ public class MainActivity extends Activity {
             if ("l1".equals(ui.slot)) ed.putString(WidgetPrefs.KEY_TEXT_1, ui.etText.getText().toString());
             if ("l2".equals(ui.slot)) ed.putString(WidgetPrefs.KEY_TEXT_2, ui.etText.getText().toString());
             if ("l3".equals(ui.slot)) ed.putString(WidgetPrefs.KEY_TEXT_3, ui.etText.getText().toString());
-            if ("date".equals(ui.slot)) {
-                ed.putString(WidgetPrefs.KEY_DATE_PREFIX, ui.etText.getText().toString());
-                ed.putBoolean(WidgetPrefs.KEY_SHOW_DATE, ui.cbShow.isChecked());
-            }
-            if ("time".equals(ui.slot)) {
-                ed.putString(WidgetPrefs.KEY_TIME_PREFIX, ui.etText.getText().toString());
-                ed.putBoolean(WidgetPrefs.KEY_SHOW_TIME, ui.cbShow.isChecked());
-            }
+            if ("dp".equals(ui.slot)) ed.putString(WidgetPrefs.KEY_DATE_PREFIX, ui.etText.getText().toString());
+            if ("date".equals(ui.slot)) ed.putBoolean(WidgetPrefs.KEY_SHOW_DATE, ui.cbShow.isChecked());
+            if ("tp".equals(ui.slot)) ed.putString(WidgetPrefs.KEY_TIME_PREFIX, ui.etText.getText().toString());
+            if ("time".equals(ui.slot)) ed.putBoolean(WidgetPrefs.KEY_SHOW_TIME, ui.cbShow.isChecked());
 
             ed.putInt(ui.slot + "_size", ui.sbSize.getProgress() + MIN_SIZE_SP);
             ed.putInt(ui.slot + "_color", ui.color);
@@ -595,9 +589,7 @@ public class MainActivity extends Activity {
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.RECTANGLE);
             bg.setCornerRadius(dp(24));
-            if (bgMode == WidgetPrefs.BG_TRANSPARENT) {
-                bg.setColor(WidgetPrefs.isDarkTheme(this) ? Color.parseColor("#263238") : Color.parseColor("#607D8B"));
-            } else if (bgMode == WidgetPrefs.BG_AUTO_THEME) {
+            if (bgMode == WidgetPrefs.BG_AUTO_THEME) {
                 bg.setColor(WidgetPrefs.resolveAutoBgColor(this));
             } else if (bgMode == WidgetPrefs.BG_CUSTOM) {
                 bg.setColor(customBgColor);
@@ -611,6 +603,10 @@ public class MainActivity extends Activity {
     private void updatePreview() {
         updatePreviewBg();
 
+        for (SlotUI ui : slots) {
+            ui.lblSize.setText("Font Size: " + (ui.sbSize.getProgress() + MIN_SIZE_SP) + " sp");
+        }
+
         String customFontFile = getSelectedCustomFontFile();
         int fontIndex = isCustomFontSelected() ? 0 : spFont.getSelectedItemPosition();
         String greeting = GreetingWidgetProvider.getGreeting();
@@ -619,37 +615,73 @@ public class MainActivity extends Activity {
         applyPreview(slots[1], previewLine2, fontIndex, customFontFile, WidgetPrefs.resolvePlaceholders(slots[1].etText.getText().toString(), greeting));
         applyPreview(slots[2], previewLine3, fontIndex, customFontFile, WidgetPrefs.resolvePlaceholders(slots[2].etText.getText().toString(), greeting));
 
+        SlotUI dpSlot = slots[3];
+        SlotUI dateSlot = slots[4];
+        SlotUI tpSlot = slots[5];
+        SlotUI timeSlot = slots[6];
+
+        String dpText = dpSlot.etText.getText().toString().trim();
+        String tpText = tpSlot.etText.getText().toString().trim();
+
         Date now = new Date();
         String dateRaw = new SimpleDateFormat("EEEE, d MMM yyyy", Locale.getDefault()).format(now);
         String timePattern = DateFormat.is24HourFormat(this) ? "HH:mm" : "h:mm a";
         String timeRaw = new SimpleDateFormat(timePattern, Locale.getDefault()).format(now);
 
-        String dateFull = WidgetPrefs.joinPrefixAndValue(slots[3].etText.getText().toString(), dateRaw);
-        String timeFull = WidgetPrefs.joinPrefixAndValue(slots[4].etText.getText().toString(), timeRaw);
-
-        boolean showDate = slots[3].cbShow.isChecked();
-        boolean showTime = slots[4].cbShow.isChecked();
+        boolean showDate = dateSlot.cbShow.isChecked();
+        boolean showTime = timeSlot.cbShow.isChecked();
         boolean sameLine = cbDtSameLine.isChecked();
 
-        slots[3].lblSize.setText("Font Size: " + (slots[3].sbSize.getProgress() + MIN_SIZE_SP) + " sp");
-        slots[4].lblSize.setText("Font Size: " + (slots[4].sbSize.getProgress() + MIN_SIZE_SP) + " sp");
-
-        if (sameLine && showDate && showTime) {
+        if (sameLine && (showDate || showTime)) {
             previewDate.setVisibility(View.GONE);
             previewTime.setVisibility(View.GONE);
             previewDtInline.setVisibility(View.VISIBLE);
 
             SpannableStringBuilder ssb = new SpannableStringBuilder();
-            appendInlineSpan(ssb, slots[3], dateFull, fontIndex, customFontFile);
-            ssb.append(" ");
-            appendInlineSpan(ssb, slots[4], timeFull, fontIndex, customFontFile);
+            if (showDate) {
+                if (!dpText.isEmpty()) {
+                    appendInlineSpan(ssb, dpSlot, dpText, fontIndex, customFontFile);
+                    ssb.append(" ");
+                }
+                appendInlineSpan(ssb, dateSlot, dateRaw, fontIndex, customFontFile);
+            }
+            if (showTime) {
+                if (ssb.length() > 0) ssb.append(" ");
+                if (!tpText.isEmpty()) {
+                    appendInlineSpan(ssb, tpSlot, tpText, fontIndex, customFontFile);
+                    ssb.append(" ");
+                }
+                appendInlineSpan(ssb, timeSlot, timeRaw, fontIndex, customFontFile);
+            }
             previewDtInline.setText(ssb);
         } else {
             previewDtInline.setVisibility(View.GONE);
-            previewDate.setVisibility(showDate ? View.VISIBLE : View.GONE);
-            applyPreview(slots[3], previewDate, fontIndex, customFontFile, dateFull);
-            previewTime.setVisibility(showTime ? View.VISIBLE : View.GONE);
-            applyPreview(slots[4], previewTime, fontIndex, customFontFile, timeFull);
+
+            if (showDate) {
+                SpannableStringBuilder dsb = new SpannableStringBuilder();
+                if (!dpText.isEmpty()) {
+                    appendInlineSpan(dsb, dpSlot, dpText, fontIndex, customFontFile);
+                    dsb.append(" ");
+                }
+                appendInlineSpan(dsb, dateSlot, dateRaw, fontIndex, customFontFile);
+                previewDate.setVisibility(View.VISIBLE);
+                previewDate.setText(dsb);
+            } else {
+                previewDate.setVisibility(View.GONE);
+            }
+
+            if (showTime) {
+                SpannableStringBuilder tsb = new SpannableStringBuilder();
+                if (!tpText.isEmpty()) {
+                    appendInlineSpan(tsb, tpSlot, tpText, fontIndex, customFontFile);
+                    tsb.append(" ");
+                }
+                appendInlineSpan(tsb, timeSlot, timeRaw, fontIndex, customFontFile);
+                previewTime.setVisibility(View.VISIBLE);
+                previewTime.setText(tsb);
+            } else {
+                previewTime.setVisibility(View.GONE);
+            }
         }
     }
 
@@ -679,11 +711,7 @@ public class MainActivity extends Activity {
 
     private void applyPreview(SlotUI ui, TextView tv, int fontIndex, String customFontFile, String text) {
         int size = ui.sbSize.getProgress() + MIN_SIZE_SP;
-        ui.lblSize.setText("Font Size: " + size + " sp");
-
-        if (!ui.isClock) {
-            tv.setVisibility(text.trim().isEmpty() ? View.GONE : View.VISIBLE);
-        }
+        tv.setVisibility(text.trim().isEmpty() ? View.GONE : View.VISIBLE);
         tv.setText(text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
         tv.setTextColor(ui.color);
